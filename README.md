@@ -16,7 +16,7 @@ debugging time.
 ## What's inside
 
 ```
-blender-web-3d/
+plugins/blender-web-3d/skills/blender-web-3d/
 ├── SKILL.md                       # workflow, MCP-vs-CLI decision, design lessons
 └── references/
     ├── blender-scripting.md       # managed-script pattern, bmesh recipes, BVH
@@ -52,16 +52,28 @@ Highlights — things you'd otherwise learn the hard way:
 
 ## Install
 
-Copy the skill folder into your Claude Code skills directory:
+**As a Claude Code plugin (recommended):**
+
+```
+/plugin marketplace add czlonkowski/blender-web-3d-skill
+/plugin install blender-web-3d@blender-web-3d
+```
+
+**Or copy the skill folder directly** (works with any
+[Agent Skills](https://agentskills.io)-compatible client):
 
 ```bash
 git clone https://github.com/czlonkowski/blender-web-3d-skill.git
-cp -r blender-web-3d-skill/blender-web-3d ~/.claude/skills/
+cp -r blender-web-3d-skill/plugins/blender-web-3d/skills/blender-web-3d ~/.claude/skills/
 ```
 
-Claude Code picks it up automatically — it triggers on requests like
-"improve the model", "render this in Blender", "make a 3D web demo",
-"export to GLB", or "the model looks wrong in the browser".
+Either way it triggers on requests like "improve the model", "render this in
+Blender", "make a 3D web demo", "export to GLB", or "the model looks wrong in
+the browser".
+
+The skill follows the open [Agent Skills specification](https://agentskills.io/specification)
+(frontmatter-validated; SKILL.md under 500 lines with progressive-disclosure
+references).
 
 Requirements: Blender on PATH (tested with 4.x/5.x), Node for the web viewer,
 optionally the [BlenderMCP](https://github.com/ahujasid/blender-mcp) addon for

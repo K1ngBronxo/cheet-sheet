@@ -1,0 +1,14 @@
+{
+  "name": "blender-web-3d",
+  "description": "Work with Blender from Claude: versioned headless edit scripts, bmesh construction, BVH cleanup, draw-call consolidation with animation guards, Draco+WebP GLB export, and a Three.js viewer playbook (bloom NaN-scrub, strobes, perf, debugging).",
+  "version": "1.0.0",
+  "author": {
+    "name": "Romuald Członkowski",
+    "email": "romuald@aiadvisors.pl",
+    "url": "https://aiadvisors.pl/en"
+  },
+  "homepage": "https://github.com/czlonkowski/blender-web-3d-skill",
+  "repository": "https://github.com/czlonkowski/blender-web-3d-skill",
+  "license": "MIT",
+  "keywords": ["blender", "3d", "threejs", "gltf", "glb", "draco", "headless", "rendering", "web3d", "agent-skills"]
+}

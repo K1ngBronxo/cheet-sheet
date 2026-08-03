@@ -1,0 +1,19 @@
+{
+  "name": "blender-web-3d",
+  "owner": {
+    "name": "Romuald Członkowski",
+    "email": "romuald@aiadvisors.pl",
+    "url": "https://aiadvisors.pl/en"
+  },
+  "metadata": {
+    "description": "Build, render, and publish 3D models with headless Blender scripting and Three.js web viewers — a battle-tested skill distilled from a real AI-driven modelling project.",
+    "version": "1.0.0"
+  },
+  "plugins": [
+    {
+      "name": "blender-web-3d",
+      "source": "./plugins/blender-web-3d",
+      "description": "Work with Blender from Claude: versioned headless edit scripts, bmesh construction, BVH cleanup, draw-call consolidation with animation guards, Draco+WebP GLB export, and a Three.js viewer playbook (bloom NaN-scrub, strobes, perf, debugging)."
+    }
+  ]
+}
