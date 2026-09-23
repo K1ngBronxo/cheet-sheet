@@ -7,13 +7,13 @@
   },
   "metadata": {
     "description": "Build, render, and publish 3D models with headless Blender scripting and Three.js web viewers — a battle-tested skill distilled from a real AI-driven modelling project.",
-    "version": "1.0.0"
+    "version": "2.0.0"
   },
   "plugins": [
     {
       "name": "blender-web-3d",
       "source": "./plugins/blender-web-3d",
-      "description": "Work with Blender from Claude: versioned headless edit scripts, bmesh construction, BVH cleanup, draw-call consolidation with animation guards, Draco+WebP GLB export, and a Three.js viewer playbook (bloom NaN-scrub, strobes, perf, debugging)."
+      "description": "Build, render, and publish Blender models as stunning, fast Three.js web experiences: headless edit scripts, Blender 5.x recipes, gltf-transform meshopt pipeline, AgX look-dev, custom GLSL shaders and material patches, adaptive quality, runtime batching, baked lightmaps — plus a runnable demo model and viewer template."
     }
   ]
 }

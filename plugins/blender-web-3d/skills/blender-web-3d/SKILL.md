@@ -1,119 +1,113 @@
 ---
 name: blender-web-3d
-description: Work with Blender from Claude — headless CLI scripting or the Blender MCP — to build, modify, render, and publish any 3D model, including shipping it online as an interactive Three.js/Next.js web app (GLB export with Draco+WebP, orbit viewer, bloom, animated parts, Vercel deploy). Use this whenever the user wants to create, improve, fix, render, or iterate on any Blender model or scene — phrases like "improve the model", "fix this part", "render this", "make a 3D web demo", "export to glTF/GLB", "use blender", "the model looks wrong in the browser", "optimize the 3D scene", or any screenshot-driven feedback loop on a 3D asset. Also use it when debugging a Three.js viewer that renders black, glows wrong, or has detached/floating parts, and when deciding between Blender MCP and headless CLI. Proven on the Aurora colony-ship project.
+description: Work with Blender from Claude — headless CLI or the Blender MCP — to build, modify, render, and publish any 3D model as a stunning, fast Three.js/Next.js web experience (gltf-transform meshopt/KTX2, AgX colour pipeline, custom GLSL shaders and material patches, procedural sky/planet, bloom, adaptive quality, runtime batching, baked lightmaps, Vercel deploy). Use whenever the user wants to create, improve, fix, render, or iterate on a Blender model or scene — "improve the model", "make it look stunning", "render this", "make a 3D web demo", "export to GLB", "use blender", "looks wrong in the browser", "optimize the 3D scene", "add shaders", "it's slow", or screenshot-driven feedback on a 3D asset. Also for debugging a Three.js viewer that renders black, glows wrong, or loses/detaches parts, and for choosing Blender MCP vs headless CLI. Ships a runnable demo model and viewer template.
 license: MIT
-compatibility: Requires Blender 4.x/5.x on PATH. Node.js for the web viewer. Optional BlenderMCP addon + uvx blender-mcp for live GUI sessions.
+compatibility: Requires Blender 4.x/5.x on PATH (5.x API notes included). Node.js 20+ for the viewer template and gltf-transform. Optional BlenderMCP addon + uvx blender-mcp for live GUI sessions; optional KTX-Software for KTX2 textures.
 metadata:
   author: czlonkowski
-  version: "1.0"
+  version: "2.0"
 ---
 
 # Blender → Web 3D publishing pipeline
 
-Build detailed 3D models with scripted, reproducible Blender edits, export them
-as compressed GLB, and serve them in a Next.js/Three.js viewer. The whole loop
-runs headless — no Blender GUI needed — so every change is a reviewable script
-and every state is a versioned file.
+Build detailed 3D models with scripted, reproducible Blender edits, optimise them into
+small GLBs, and serve them in a Three.js viewer that looks like a beauty render and
+holds 60 fps. The whole loop runs headless, so every change is a reviewable script,
+every state is a versioned file, and every result is verified by looking at pictures.
 
-Every pattern here is project-agnostic — it applies to any model (product
-viz, architecture, vehicles, characters, props). The patterns were extracted
-from a real shipped project (the Aurora colony ship: a ~2 km vessel with two
-counter-rotating habitat rings, ~30 versioned edit scripts, deployed on
-Vercel). A typical project layout:
+## Start from the assets, not from scratch
 
 ```
-my-project/
-├── app/                  # Next.js + Three.js viewer (one client component)
-├── public/models/        # versioned runtime GLBs (model-vNNN.glb)
-├── public/draco/         # Draco decoder files
-├── scripts/              # versioned Blender edit scripts + export pipeline
-└── ../blend-output/      # versioned .blend chain + textures + beauty renders
+assets/
+├── blender/
+│   ├── demo_station.py     # complete procedural reference model (all modelling patterns)
+│   ├── render_beauty.py    # EEVEE/Cycles rig: AgX, compositor bloom, planet, 3 framed views
+│   └── export_glb.py       # scoped raw GLB export (root hierarchy only, no compression)
+└── viewer/                 # Vite + three r186 template — `npm i && npm run dev`
+    ├── scripts/optimize-glb.mjs   # raw -> runtime GLB (dedup, instance, meshopt, webp)
+    └── src/
+        ├── viewer.js       # createViewer(): renderer, env, post, load, animate, loop
+        ├── quality.js      # adaptive tiers with asymmetric hysteresis
+        ├── batching.js     # runtime static batching (animation-safe, dequantizing)
+        └── shaders/        # space.js (sky/IBL/stars/planet), patches.js (hull/windows/
+                            # solar), post.js (NaN-scrub, film finish), noise.glsl.js
 ```
+
+For a new project: copy `assets/viewer` into the app, then point `model` at your GLB and
+set the name-keyed options (`spin`, `patches`, `strobes`). The template ran the Aurora
+GLB unmodified. Name Blender materials and pivots deliberately, because **names are
+the contract between the model and the viewer** (`Hull*` gets plating, `Window_*`
+living windows, `*Solar*` cells, `Beacon_Red/Green` nav strobes, `*_Pivot*` spins).
 
 ## Two ways to drive Blender: MCP vs headless CLI
 
-Both exist on this machine; choose per task.
-
-- **Headless CLI** (`blender --background file.blend --python script.py`) —
-  the default for this skill. Reproducible, versionable, runs without a GUI,
-  works in CI. All the pipeline patterns below assume it.
-- **Blender MCP** — the community BlenderMCP addon (`blender_mcp_addon.py`,
-  installed in Blender's addons; stock v1.2 from the ahujasid/blender-mcp
-  project, not modified) plus its paired MCP server (`uvx blender-mcp`,
-  registered with `claude mcp add blender -- uvx blender-mcp` when wanted).
-  The addon runs a socket server **only inside a live GUI session** (the user
-  opens Blender, sidebar → "Connect to MCP server"); in `--background` mode it
-  prints a warning and stays inert. Use MCP when the user is watching the
-  viewport and wants live iteration, viewport screenshots, or quick
-  interactive queries.
-- **Write scripts that work in both modes**: guard on `bpy.data.filepath`
-  (not GUI state), avoid operators needing a 3D-view context (convert text
-  via `bpy.data.meshes.new_from_object(obj.evaluated_get(depsgraph))`), and
-  keep everything idempotent — then the same script runs via CLI or pasted
-  through MCP's execute-code tool. Docstrings saying "run in the GUI" usually
-  just mean the file-path guard must match; headless still works.
+- **Headless CLI** (`blender --background file.blend --python script.py -- args`):
+  the default. Reproducible, versionable, no GUI, works in CI.
+- **Blender MCP** (community BlenderMCP addon + `uvx blender-mcp`): socket server
+  only inside a live GUI session (sidebar → "Connect to MCP server"). It's inert in
+  `--background`. Use it when the user is watching the viewport and wants live iteration.
+- Write scripts that work in both: guard on `bpy.data.filepath`, avoid operators
+  needing a 3D-view context (`bpy.data.meshes.new_from_object(obj.evaluated_get(dg))`),
+  and stay idempotent.
 
 ## The iteration loop (one model change, end to end)
 
-1. **Copy forward**: `cp <previous>.blend <next-version>.blend` — never edit a
-   previous version in place. One version per meaningful change.
-2. **Write a versioned edit script** (`scripts/blender_<change>_vNNN.py`)
-   following the managed-script pattern → read
-   `references/blender-scripting.md` before writing it.
-3. **Run headless**: `blender --background <blend> --python <script>`. The
-   script validates itself and saves.
-4. **Verify with renders**: headless EEVEE renders from 2-4 camera angles
-   (recipe in `references/blender-scripting.md`). Look at them — geometry bugs
-   are obvious in pictures and invisible in logs.
-5. **Export**: bump the export-pipeline constants to the new version, run the
-   raw + runtime GLB exports → `references/export-pipeline.md`.
-6. **Wire the app**: copy runtime GLB into `public/models/`, bump the model
-   path in the viewer component, update README asset notes.
-7. **Verify in the browser**, then deploy (`npx vercel deploy --prod --yes`
-   from the app directory — the user may need to run this themselves if the
-   permission classifier blocks it).
-
-Keep every version of scripts and blends. The chain is the project's history
-and lets any state be rebuilt or bisected.
+1. **Copy forward**: `cp <prev>.blend <next>.blend`. Never edit a previous version.
+2. **Write a versioned edit script** (managed-script pattern) → read
+   `references/blender-scripting.md` first (it includes the Blender 5.x API table).
+3. **Run headless**. The script validates itself, saves, and prints one JSON report.
+4. **Verify with renders**: `render_beauty.py --engine EEVEE --samples 32` (seconds),
+   2-3 views. Look at the PNGs. Geometry bugs are obvious in pictures and
+   invisible in logs.
+5. **Export raw** (`export_glb.py`) → **optimize** (`optimize-glb.mjs`) →
+   `references/export-pipeline.md`. Read its trap list: `flatten`/`palette` silently
+   break JS pivots and material names.
+6. **Wire the app**: versioned GLB in `public/models/`, bump the path + preload link.
+7. **Verify in the browser by pixels, not by vibes**: `?debug` exposes
+   `window.__viewer`. Drive frames with `__viewer.frame(n)` and capture
+   `canvas.toDataURL()`, which works even when the pane is hidden (see threejs-viewer.md).
+   Check a hero view AND a close-up. Close-ups expose shader and shadow bugs that
+   wide shots hide.
+8. **Beauty render** for docs/marketing: `render_beauty.py --engine CYCLES`, then deploy
+   (`npx vercel deploy --prod --yes`; hand the command to the user if blocked).
 
 ## Reference files — read before the relevant phase
 
-- `references/blender-scripting.md` — the managed-script pattern (guards,
-  markers, validation), bmesh geometry construction, headless verification
-  renders, BVH cleanup/reseating of orphaned parts, and draw-call
-  consolidation (with the animated-ancestor rule). Read before writing any
-  Blender script.
-- `references/export-pipeline.md` — glTF/GLB export settings (Draco, WebP,
-  transmission), what needs baking vs what exports natively, and the export
-  gotchas (drivers, collection instances, normal-map chains). Read before
-  exporting or when the GLB looks wrong.
-- `references/threejs-viewer.md` — the viewer app: loading, driving rotations
-  in JS, postprocessing with the mandatory NaN-scrub pass, light strobes,
-  performance knobs, the occluded-window RAF trap, and the debug-frame hook.
-  Read before touching the web app or debugging rendering.
+- `references/blender-scripting.md`: managed-script pattern, Blender 5.x API
+  changes, bmesh construction, verification/beauty renders, BVH orphan cleanup,
+  draw-call consolidation with the animated-ancestor rule.
+- `references/export-pipeline.md`: raw export + gltf-transform optimisation, the
+  flatten/palette/instance/quantization traps, what needs baking.
+- `references/lookdev-and-shaders.md`: **the quality bar**, AgX on both sides, custom
+  ShaderMaterial and onBeforeCompile rules, the quantized-geometry trap, procedural
+  detail that doesn't alias, and the shader recipes in the template.
+- `references/performance.md`: draw calls → runtime batching → meshopt/KTX2 →
+  adaptive tiers → shadow-on-demand (and its per-light trap), with measured numbers.
+- `references/threejs-viewer.md`: template architecture, NaN-scrub rule, motion,
+  occluded-window trap and hidden-pane frame capture, debugging playbook, page craft.
+- `references/baked-lighting.md`: Cycles lightmap bakes → filtered RGBE HDR →
+  `lightMap` on UV2, per-room reflection probes, GTAO with glass hidden.
 
-## Design lessons that shape good results
+## Design lessons that shape stunning results
 
-- **Enclosed volumes beat skeletons.** Thin rods, hoops, and trusses with
-  nothing behind them read as "cage" from any distance. Structures read as
-  solid when they enclose a lit volume: continuous hull bands, glazed surfaces
-  with visible chunky mullions (not hairline rods), and interior content
-  (terraces, plants, lights) visible through glass. Glass needs presence —
-  alpha ≈ 0.45 and a slight emissive tint, not alpha 0.2.
-- **Attach everything.** Floating greebles (caps, markers, rings) read as
-  bugs. When a pass removes geometry, sweep for now-orphaned small parts that
-  used to sit on it (BVH proximity test — see blender-scripting reference).
-- **Scale detail to the camera.** At kilometre scale, 2 m mullions every 20 m
-  read correctly; 0.3 m rods disappear or alias.
-- **Give each zone a light signature** (e.g. warm amber residential vs green
-  agricultural glow) — it makes the model legible at a glance and gives bloom
-  something meaningful to do.
+- **Enclosed volumes beat skeletons.** Thin rods and hoops read as "cage". Structures
+  read as solid when they enclose a lit volume: continuous hull bands, glazing with
+  chunky mullions, interior light visible through it.
+- **Attach everything.** Floating greebles read as bugs. Sweep for orphans after
+  removals (BVH proximity).
+- **Scale detail to the camera.** Geometry for the silhouette, shader patches for
+  the surface. Panel seams, cells and room-lights cost zero bytes and scale to any size.
+- **Zone light signatures** (warm habitat, green agriculture, cyan structure) make the
+  model legible and give bloom something meaningful. Keep window emission ~3; above ~7
+  AgX turns coloured windows into white slabs.
+- **One sun** drives the key light, sky disc, IBL warmth and planet terminator.
+- **Life at three tempos**: slow rotation, medium strobes, rare flicker.
 
 ## When the user reports a visual bug from a screenshot
 
-Locate the object first, guess never. Headless probe scripts that dump object
-names, world-space bounds, radii, and angular positions (grouped by name
-pattern) identify what the user photographed in one run. Then fix by script,
-re-render the same view, and compare. The screenshot's background often
-identifies which assembly you're looking at (e.g. a ring interior visible
-behind the hub pinpoints the camera position).
+Locate the object first. Don't guess. Headless probe scripts that dump object names,
+world bounds, radii, and angular positions (grouped by name pattern) identify what the
+user photographed in one run. Fix by script, re-render the same view, and compare. In the
+browser, bisect by toggling scene features (background, environment, light, shadows)
+and reading pixels. Render the model alone in a fresh Scene to separate geometry
+bugs from scene-state bugs.

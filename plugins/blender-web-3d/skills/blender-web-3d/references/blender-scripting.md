@@ -2,7 +2,24 @@
 
 Blender's CLI (`blender --background file.blend --python script.py`) runs full
 Python with `bpy`/`bmesh`. Scripts whose docstrings say "run in the GUI" often
-run fine headless — the guards usually only check `bpy.data.filepath`.
+run fine headless, because the guards usually only check `bpy.data.filepath`. Pass script
+arguments after `--` and parse `sys.argv[sys.argv.index("--") + 1:]` with argparse.
+
+A complete, runnable reference model lives in `assets/blender/demo_station.py`
+(`blender --background --factory-startup --python demo_station.py -- out.blend`,
+~1 s, 25 objects, ~33 k tris). Read it before building anything procedural. It
+applies every pattern below.
+
+## Blender 5.x API changes that break older scripts
+
+| Was (≤4.x) | Now (5.x) |
+|---|---|
+| `render.engine = "BLENDER_EEVEE_NEXT"` | `"BLENDER_EEVEE"` |
+| `scene.use_nodes` + `scene.node_tree` (compositor) | `scene.compositing_node_group = bpy.data.node_groups.new(..., "CompositorNodeTree")` with a `NodeGroupOutput` |
+| Glare node `.glare_type = "BLOOM"` | `glare.inputs["Type"].default_value = "Bloom"` (settings are input sockets) |
+| `material.use_nodes = True` | deprecated; materials always have nodes (guard `if m.node_tree is None`) |
+| Auto Smooth mesh property | `mesh.set_sharp_from_angle(angle=radians(38))` after `use_smooth = True` |
+| glTF export Draco only | also `export_meshopt_compression_enable`, `export_gpu_instances` |
 
 ## The managed-script pattern
 
@@ -75,8 +92,12 @@ alpha ~0.45, slight green/blue emissive tint (strength ~0.2).
 
 ## Headless verification renders
 
+`assets/blender/render_beauty.py` is the ready-made rig (EEVEE preview in ~1 s/view or
+Cycles beauty, AgX, compositor bloom, render-only planet and stars, 3 framed views,
+never saves the .blend). Minimal version:
+
 ```python
-scene.render.engine = "BLENDER_EEVEE_NEXT"   # works headless on macOS
+scene.render.engine = "BLENDER_EEVEE"        # 5.x id; works headless on macOS
 # world background near-black, one SUN light (energy ~4.5)
 # camera: cam.rotation_euler = (target - loc).to_track_quat("-Z", "Y").to_euler()
 # set clip_end generously (20000 for km-scale scenes)
@@ -90,6 +111,9 @@ the same discipline — first attempts almost always land too close; frame a
 detail from 2-3× the size of the assembly you want readable.
 
 ## High-quality Cycles beauty renders (headless, Metal GPU)
+
+Always set `view_settings.view_transform = "AgX"` (look `"AgX - Punchy"`). The web
+viewer uses `AgXToneMapping`, so renders and browser frames match.
 
 ```python
 scene.render.engine = "CYCLES"
@@ -106,10 +130,11 @@ Lighting rig that flatters hardware in space scenes: warm key SUN (energy
 ~5.5, tight `angle` 0.012 for crisp shadows) + faint cool fill SUN from the
 opposite hemisphere (energy ~0.7, wider angle) + near-black world with a hint
 of blue. Emissive materials become real light sources in Cycles — lit windows
-and grow-lights ground the model for free. Background dressing objects
+and grow-lights ground the model for free. Set `cycles.blur_glossy = 1.0` to kill
+fireflies from small hot emitters. Background dressing objects
 (planets, star cards) that live outside the export root render in Cycles but
-never ship in the GLB — keep them for beauty shots. ~1-2 min/frame at 2200 px
-and 128 samples on an M-series GPU.
+never ship in the GLB, so keep them for beauty shots. ~1-2 min/frame at 1920-2200 px
+and 128 samples on an M-series GPU (demo station: 1 m 45 s at 1920×1080).
 
 ## Probing a scene (before designing a change)
 

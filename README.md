@@ -13,42 +13,72 @@ performed by Claude without opening the Blender GUI. The skill captures the
 patterns that worked and, just as importantly, the failures that cost real
 debugging time.
 
+## v2 — from "okay" to stunning
+
+Version 2 folds in everything learned since: Aurora v028–v033 (runtime batching,
+adaptive quality, HDR lightmaps) and a fresh end-to-end build of a demo model. It now
+ships **runnable assets**, not just notes. A procedural station is modelled headless in
+Blender 5.2, exported, optimised to 332 KB, and rendered live with custom shaders:
+
+![Demo station — live in the browser (WebGL2, 69 draw calls)](docs/web-viewer-hero.jpg)
+
+| Cycles beauty render (1 m 45 s, Metal) | Same model, real-time in the viewer |
+|---|---|
+| ![Cycles](docs/demo-cycles.jpg) | ![Web close-up](docs/web-viewer-detail.jpg) |
+
+Everything in the backdrop is procedural GLSL with no textures shipped: nebula sky baked to a
+cubemap and reused as image-based lighting, twinkling stars, and a planet with clouds,
+ocean glint, city lights and an atmosphere. Hull plating, living windows and
+iridescent solar cells are **material patches** keyed on Blender material names.
+
+The same template runs the 10 MB Aurora GLB unmodified. It finds the ring pivots,
+patches materials, and batches 2,091 → 330 meshes:
+
+![Aurora in the v2 viewer template](docs/web-viewer-aurora.jpg)
+
 ## What's inside
 
 ```
 plugins/blender-web-3d/skills/blender-web-3d/
-├── SKILL.md                       # workflow, MCP-vs-CLI decision, design lessons
-└── references/
-    ├── blender-scripting.md       # managed-script pattern, bmesh recipes, BVH
-    │                              # cleanup, draw-call consolidation, Cycles renders
-    ├── export-pipeline.md         # Draco+WebP GLB export, baking policy, gotchas
-    └── threejs-viewer.md          # viewer architecture, bloom + NaN-scrub,
-                                   # strobes, perf knobs, debugging playbook
+├── SKILL.md                        # workflow, quality bar, design lessons
+├── references/
+│   ├── blender-scripting.md        # managed scripts, Blender 5.x API table, bmesh,
+│   │                               # BVH cleanup, draw-call consolidation, renders
+│   ├── export-pipeline.md          # raw export + gltf-transform, silent-breakage traps
+│   ├── lookdev-and-shaders.md      # quality bar, AgX both sides, shader patch rules
+│   ├── performance.md              # batching, meshopt/KTX2, adaptive tiers, numbers
+│   ├── threejs-viewer.md           # template architecture, NaN-scrub, hidden-pane QA
+│   └── baked-lighting.md           # Cycles lightmaps -> RGBE HDR -> lightMap on UV2
+└── assets/
+    ├── blender/                    # demo_station.py, render_beauty.py, export_glb.py
+    └── viewer/                     # Vite + three r186 template + optimize-glb.mjs
 ```
 
 Highlights — things you'd otherwise learn the hard way:
 
-- **Managed-script pattern**: every Blender edit is a self-guarding,
-  idempotent, self-validating Python script against a versioned `.blend`
-  chain. Reproducible history, safe re-runs, easy bisecting.
-- **Draw-call consolidation** that respects animation: merge meshes by
-  (material, UV signature, animation root) — and never merge a mesh whose
-  ancestor carries an action, or it freezes at rest pose while its parent
-  animates. 4 800 → 1 200 draw calls on the reference project.
-- **The NaN-scrub pass**: on some GPUs a single scene light produces isolated
-  NaN fragments; UnrealBloom's blur smears one NaN pixel into a fully black
-  frame. A 12-line ShaderPass makes the class of bug impossible.
-- **The occluded-window trap**: a hidden browser window stops
-  `requestAnimationFrame` entirely — the canvas freezes black with zero
-  errors. Check `document.visibilityState` before debugging "nothing
-  renders", and ship a dev-only hook that drives frames on demand.
-- **BVH proximity cleanup**: find (and re-seat or delete) floating leftover
-  parts geometrically instead of by name.
-- Headless **Cycles beauty renders** on Metal GPU, glTF export gotchas
-  (drivers, collection instances, normal-map chains), and a Blender-MCP vs
-  headless-CLI decision guide.
+- **Names are the contract** between Blender and the viewer: `*_Pivot*` spins,
+  `Hull*` gets procedural plating, `Window_*` gets per-room occupancy and flicker,
+  `Beacon_Red/Green` strobe like aircraft nav lights.
+- **The quantized-geometry trap**: meshopt stores positions as normalized Int16, so
+  object-space shader detail sized in metres silently covers the whole mesh, and
+  `applyMatrix4` on the raw arrays truncates geometry. Both are fixed in the template.
+- **gltf-transform `flatten()` + `prune()` delete JS-driven pivots**, so rotating rings stop
+  without an error. `palette()` erases the material names your shaders key on.
+- **Per-light shadow flag**: with `shadow.autoUpdate = false`,
+  `renderer.shadowMap.needsUpdate` does nothing, and the whole model vanishes
+  while draw-call counts look normal.
+- **The NaN-scrub pass** before bloom, the **occluded-window trap** (hidden pages get
+  no rAF and a zero `Timer` delta), and a **hidden-pane frame-capture** loop so an
+  agent can QA real pixels.
+- **Adaptive quality** with asymmetric hysteresis, runtime **static batching** that
+  respects animated ancestors, `compileAsync` before reveal, half-res bloom, and
+  shadow maps refreshed on demand.
+- **Blender 5.x API changes** (EEVEE id, node-group compositor, glare sockets,
+  `set_sharp_from_angle`), headless Cycles beauty rig with AgX + compositor bloom.
+- Still here from v1: managed-script pattern, BVH orphan cleanup, animation-safe
+  draw-call consolidation, glTF export gotchas, MCP-vs-CLI guide.
 
-![Habitat ring detail](docs/detail-habitat.jpg)
+![Aurora colony ship — Cycles render from the original project](docs/hero.jpg)
 
 ## Install
 
@@ -75,7 +105,8 @@ The skill follows the open [Agent Skills specification](https://agentskills.io/s
 (frontmatter-validated; SKILL.md under 500 lines with progressive-disclosure
 references).
 
-Requirements: Blender on PATH (tested with 4.x/5.x), Node for the web viewer,
+Requirements: Blender on PATH (tested with 4.x and 5.2), Node 20+ for the viewer
+template (`cd assets/viewer && npm i && npm run dev`),
 optionally the [BlenderMCP](https://github.com/ahujasid/blender-mcp) addon for
 live-GUI sessions.
 
@@ -83,7 +114,7 @@ live-GUI sessions.
 
 Written by [Claude Code](https://claude.com/claude-code) as a distillation of
 an AI-driven modelling session, for [AiAdvisors](https://aiadvisors.pl/en).
-The renders above are unedited Cycles output from the pipeline itself.
+The renders and browser captures above are unedited output from the pipeline itself.
 
 ## License
 
