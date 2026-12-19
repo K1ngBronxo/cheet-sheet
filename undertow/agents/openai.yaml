@@ -1,0 +1,4 @@
+interface:
+  display_name: "Undertow"
+  short_description: "Make fast, single-take 3D documentaries in Blender"
+  default_prompt: "Use $undertow to turn my topic into an original 48-second Blender documentary with one continuous camera move and synced sound."
